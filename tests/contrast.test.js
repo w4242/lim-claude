@@ -8,10 +8,18 @@ const css = readFileSync(new URL('../src/styles/theme.css', import.meta.url), 'u
 function tokensFor(selector) {
   const start = css.indexOf(selector);
   const block = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start));
-  return Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]));
+  // Accepts both #rrggbb and the #rgb shorthand.
+  const tokenPattern = /--([\w-]+):\s*(#(?:[0-9a-f]{6}|[0-9a-f]{3}))\b/gi;
+  return Object.fromEntries([...block.matchAll(tokenPattern)].map((m) => [m[1], m[2]]));
 }
 
-function luminance(hex) {
+/** '#abc' -> '#aabbcc'; six-digit values pass through unchanged. */
+function expandHex(hex) {
+  return hex.length === 4 ? `#${[...hex.slice(1)].map((c) => c + c).join('')}` : hex;
+}
+
+function luminance(color) {
+  const hex = expandHex(color);
   const [r, g, b] = [1, 3, 5].map((i) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -54,6 +62,14 @@ describe.each(Object.entries(themes))('%s theme', (_name, tokens) => {
     expect(tokens[bg], `missing --${bg}`).toBeDefined();
     expect(contrast(tokens[fg], tokens[bg])).toBeGreaterThanOrEqual(min);
   });
+});
+
+it('reads #rgb shorthand the same as its #rrggbb form', () => {
+  expect(expandHex('#fff')).toBe('#ffffff');
+  expect(expandHex('#1a2')).toBe('#11aa22');
+  expect(expandHex('#123456')).toBe('#123456');
+  expect(contrast('#fff', '#000')).toBeCloseTo(21, 5);
+  expect(contrast('#fff', '#000')).toBe(contrast('#ffffff', '#000000'));
 });
 
 it('both themes define the same tokens', () => {
