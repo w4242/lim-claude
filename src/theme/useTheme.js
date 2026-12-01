@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { applyTheme, getStoredTheme, getSystemTheme, storeTheme } from './theme.js';
+import { THEME_STORAGE_KEY, applyTheme, getStoredTheme, getSystemTheme, storeTheme } from './theme.js';
 
 /**
  * Current theme plus a toggle.
@@ -24,13 +24,25 @@ export function useTheme() {
     return () => query.removeEventListener('change', onChange);
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setTheme((current) => {
-      const next = current === 'dark' ? 'light' : 'dark';
-      storeTheme(next);
-      return next;
-    });
+  // Another tab changed (or cleared) the saved theme: follow it, so the two
+  // tabs never disagree and a later toggle here doesn't undo the other tab.
+  // `key` is null when the other tab called localStorage.clear().
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key !== THEME_STORAGE_KEY && event.key !== null) return;
+      setTheme(getStoredTheme() ?? getSystemTheme());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
+
+  // Saving happens here, not inside a setTheme updater: React may call
+  // updaters more than once, so they must stay free of side effects.
+  const toggleTheme = useCallback(() => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    storeTheme(next);
+    setTheme(next);
+  }, [theme]);
 
   return { theme, toggleTheme };
 }
